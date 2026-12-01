@@ -1,8 +1,9 @@
-import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/+esm";
+import { HandLandmarker, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/+esm";
 
 const videoElement = document.getElementById('webcam');
 const canvasElement = document.querySelector('.output_canvas');
 const canvasCtx = canvasElement ? canvasElement.getContext('2d') : null;
+const drawingUtils = canvasCtx ? new DrawingUtils(canvasCtx) : null;
 
 let handLandmarker = undefined;
 
@@ -58,6 +59,13 @@ async function predictWebcam() {
       for (let i = 0; i < results.landmarks.length; i++) {
         const landmarks = results.landmarks[i];
         const handedness = results.handedness[i][0].categoryName; // "Left" or "Right"
+
+        if (drawingUtils) {
+          drawingUtils.drawConnectors(
+            landmarks, HandLandmarker.HAND_CONNECTIONS, { color: "#00ff00", lineWidth: 4}
+          );
+          drawingUtils.drawLandmarks( landmarks, {color: "#ff0000", radius: 4} );
+        }
 
         processHandGestures(landmarks, handedness);
       }
@@ -135,20 +143,20 @@ function isPointerAndThumbExtended(landmarks) {
 
 function isDragObject() {
   //pointer finger and thumb extended; middle, index, pinky closed position 
-  pass
+  
 }
 
 function isRotateObject() {
   //pointer finger and thumb extended; middle, index, pinky closed position 
   // the angle of left and right pointer and thumb fingers change if we want to rotate a selected object
-  pass
+  
 }
 
 function isResizeObject() {
   //pointer finger and thumb extended; middle, index, pinky closed position 
   //the distance between left and right pointer and thumb fingers gets smaller if we want to make an object smaller 
   // the distance between left and right pointer and thumb gets bigger if we want to make an object bigger
-  pass
+  
 }
 
 //function that runs at the background all the time to check fatigue of a prticipant during an experiment 
