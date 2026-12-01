@@ -6,13 +6,20 @@
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body>
 <div class="video-container">
-  <video id="webcam" autoplay playsinline style="display:none;"></video>
+  <video id="webcam" autoplay playsinline></video>
   <canvas class="output_canvas" width="1280" height="720"></canvas>
+  <a-scene embedded vr-mode-ui="enabled: false" render="alpha: true; antialias: true">
+    <a-entity light="type: ambient; intensity: 1"></a-entity>
+    <a-entity light="type: ambient; intensity: 1" position="2 3 4"></a-entity>
+    <a-box id="target-cube" position="0 0 -3" rotation="25 35 0" color="#4CC3D9"></a-box>
+      <a-camera position="0 0 0"></a-camera>
+  </a-scene>
   
 </div>
 </body>
