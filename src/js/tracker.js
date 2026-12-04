@@ -1,4 +1,5 @@
 import { HandLandmarker, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/+esm";
+import {getCubePosition, setCubePosition, setCubeSelected } from "./scene.js";
 
 const videoElement = document.getElementById('webcam');
 const canvasElement = document.querySelector('.output_canvas');
@@ -37,6 +38,9 @@ function startWebcam() {
     });
 }
 
+let isObjectSelected = false;
+let prevMidpoint = null;
+
 // 3. Main Real-Time Prediction & Drawing Loop
 let lastVideoTime = -1;
 async function predictWebcam() {
@@ -56,19 +60,25 @@ async function predictWebcam() {
 
     // Process detected hands and gestures
     if (results.landmarks && results.landmarks.length > 0) {
+      let leftHandmarks = null;
+      let rightHandmarks = null;
+      
       for (let i = 0; i < results.landmarks.length; i++) {
         const landmarks = results.landmarks[i];
         const handedness = results.handedness[i][0].categoryName; // "Left" or "Right"
 
         if (drawingUtils) {
-          drawingUtils.drawConnectors(
-            landmarks, HandLandmarker.HAND_CONNECTIONS, { color: "#00ff00", lineWidth: 4}
-          );
-          drawingUtils.drawLandmarks( landmarks, {color: "#ff0000", radius: 4} );
+          drawingUtils.drawConnectors(landmarks, HandLandmarker.HAND_CONNECTIONS, { color: "#00ff00", lineWidth: 4});
+          drawingUtils.drawLandmarks( landmarks, {color: "#ff0000", radius: 4});
         }
+
+        if (handedness === "Left") leftHandmarks = landmarks;
+        if (handedness === "Right") rightHandmarks = landmarks;
 
         processHandGestures(landmarks, handedness);
       }
+
+      handleSymmetricInteraction(leftHandmarks, rightHandmarks);
     }
     canvasCtx.restore();
   }
@@ -141,22 +151,58 @@ function isPointerAndThumbExtended(landmarks) {
   return thumbExtended && indexExtended && middleCurled && ringCurled && pinkyCurled;
 }
 
-function isDragObject() {
-  //pointer finger and thumb extended; middle, index, pinky closed position 
-  
+function getPinchMidpoint(landmarks) {
+  const thumb = landmarks[4];
+  const index = landmarks[8];
+  return {
+    x: (thumb.x + index.x) / 2,
+    y: (thumb.y + index.y) / 2,
+    z: (thumb.z + index.z) / 2
+  };
 }
 
-function isRotateObject() {
-  //pointer finger and thumb extended; middle, index, pinky closed position 
-  // the angle of left and right pointer and thumb fingers change if we want to rotate a selected object
-  
-}
+function handleSymmetricInteraction(leftLandmarks, rightLandmarks) {
+  if (!leftLandmarks || !rightLandmarks) {
+    prevMidpoint = null;
+    return;
+  }
 
-function isResizeObject() {
-  //pointer finger and thumb extended; middle, index, pinky closed position 
-  //the distance between left and right pointer and thumb fingers gets smaller if we want to make an object smaller 
-  // the distance between left and right pointer and thumb gets bigger if we want to make an object bigger
-  
+  // 1. Symmetric Select: Both hands show Open Palm
+  if (isOpenPalm(leftLandmarks) && isOpenPalm(rightLandmarks)) {
+    if (!isObjectSelected) {
+      isObjectSelected = true;
+      setCubeSelected(true);
+      console.log("Object Selected!");
+    }
+    prevMidpoint = null;
+    return;
+  }
+
+  // 2. Symmetric Move: Both hands have Pointer & Thumb extended (only if selected)
+  if (isObjectSelected && isPointerAndThumbExtended(leftLandmarks) && isPointerAndThumbExtended(rightLandmarks)) {
+    const leftMid = getPinchMidpoint(leftLandmarks);
+    const rightMid = getPinchMidpoint(rightLandmarks);
+
+    // Average midpoint between both hands
+    const currentMidpoint = {
+      x: (leftMid.x + rightMid.x) / 2,
+      y: (leftMid.y + rightMid.y) / 2,
+      z: (leftMid.z + rightMid.z) / 2
+    };
+
+    if (prevMidpoint) {
+      // Negate dx for mirrored canvas
+      const dx = -(currentMidpoint.x - prevMidpoint.x) * 5;
+      const dy = -(currentMidpoint.y - prevMidpoint.y) * 4;
+
+      const pos = getCubePosition();
+      setCubePosition(pos.x + dx, pos.y + dy, pos.z);
+    }
+
+    prevMidpoint = currentMidpoint;
+  } else {
+    prevMidpoint = null;
+  }
 }
 
 //function that runs at the background all the time to check fatigue of a prticipant during an experiment 
