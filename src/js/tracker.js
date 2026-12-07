@@ -1,5 +1,6 @@
 import { HandLandmarker, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/+esm";
-import {getCubePosition, setCubePosition, setCubeSelected } from "./scene.js";
+import {getCubePosition, setCubePosition, getCubeScale, setCubeScale, setCubeSelected } from "./scene.js";
+
 
 const videoElement = document.getElementById('webcam');
 const canvasElement = document.querySelector('.output_canvas');
@@ -40,6 +41,7 @@ function startWebcam() {
 
 let isObjectSelected = false;
 let prevMidpoint = null;
+let prevHandDistance = null;
 
 // 3. Main Real-Time Prediction & Drawing Loop
 let lastVideoTime = -1;
@@ -161,33 +163,72 @@ function getPinchMidpoint(landmarks) {
   };
 }
 
-function handleSymmetricInteraction(leftLandmarks, rightLandmarks) {
-  if (!leftLandmarks || !rightLandmarks) {
-    prevMidpoint = null;
-    return;
-  }
+function getHandDistance(leftLandmarks, rightLandmarks) {
+  const thumbLeft = leftLandmarks[4];
+  const thumbRight = rightLandmarks[4];
 
-  // 1. Symmetric Select: Both hands show Open Palm
-  if (isOpenPalm(leftLandmarks) && isOpenPalm(rightLandmarks)) {
-    if (!isObjectSelected) {
-      isObjectSelected = true;
-      setCubeSelected(true);
-      console.log("Object Selected!");
+  const distance = Math.hypot(thumbLeft.x - thumbRight.x, thumbLeft.y - thumbRight.y, thumbLeft.z - thumbRight.z);
+  return distance;
+} 
+
+function resetSymmetricMove() {
+  prevMidpoint = null;
+  prevHandDistance = null;
+}
+
+function symmetricSelectMove(leftLandmarks, rightLandmarks) {
+    if (isOpenPalm(leftLandmarks) && isOpenPalm(rightLandmarks)) {
+      if (!isObjectSelected) {
+        isObjectSelected = true;
+        setCubeSelected(true);
+        console.log("Object Selected!");
+      }
+      resetSymmetricMove();
+      return true;
+  }
+  return false;
+}
+
+const RESIZE_SENSITIVITY = 2.5;
+const MIN_SCALE = 0.25;
+const MAX_SCALE = 3.0;
+const DISTANCE_DEADZONE = 0.005;
+
+function symmetricResize(leftLandmarks, rightLandmarks) {
+    const bothReady = leftLandmarks && rightLandmarks && isPointerAndThumbExtended(leftLandmarks) && isPointerAndThumbExtended(rightLandmarks);
+
+    if (!bothReady) {
+      prevHandDistance = null;
+      return;
     }
-    prevMidpoint = null;
-    return;
-  }
 
-  // 2. Symmetric Move: Both hands have Pointer & Thumb extended (only if selected)
-  if (isObjectSelected && isPointerAndThumbExtended(leftLandmarks) && isPointerAndThumbExtended(rightLandmarks)) {
-    const leftMid = getPinchMidpoint(leftLandmarks);
-    const rightMid = getPinchMidpoint(rightLandmarks);
+    const currentDistance = getHandDistance(leftLandmarks, rightLandmarks)
 
-    // Average midpoint between both hands
-    const currentMidpoint = {
-      x: (leftMid.x + rightMid.x) / 2,
-      y: (leftMid.y + rightMid.y) / 2,
-      z: (leftMid.z + rightMid.z) / 2
+    if (prevHandDistance) {
+      const deltaDistance = currentDistance - prevHandDistance;
+
+      if (Math.abs(deltaDistance) > DISTANCE_DEADZONE) {
+        const currentScale = getCubeScale();
+        const nextScale = currentScale + deltaDistance * RESIZE_SENSITIVITY;
+        const clampedScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, nextScale));
+
+        setCubeScale(clampedScale);
+      }
+    }
+    
+    prevHandDistance = currentDistance;
+}
+
+function symmetricMove(leftLandmarks, rightLandmarks) {
+    if (isPointerAndThumbExtended(leftLandmarks) && isPointerAndThumbExtended(rightLandmarks)) {
+      const leftMid = getPinchMidpoint(leftLandmarks);
+      const rightMid = getPinchMidpoint(rightLandmarks);
+
+      // Average midpoint between both hands
+      const currentMidpoint = {
+        x: (leftMid.x + rightMid.x) / 2,
+        y: (leftMid.y + rightMid.y) / 2,
+        z: (leftMid.z + rightMid.z) / 2
     };
 
     if (prevMidpoint) {
@@ -205,19 +246,31 @@ function handleSymmetricInteraction(leftLandmarks, rightLandmarks) {
   }
 }
 
-//function that runs at the background all the time to check fatigue of a prticipant during an experiment 
-function fatigueScale() {
-  // if participant lowers hands (the vertical path of a wrist is lower compared to the start of the experiment) then fatigue += 1
-  // else observe participant, fatuigue doesn't change 
-}
+function handleSymmetricInteraction(leftLandmarks, rightLandmarks) {
+  if (!leftLandmarks || !rightLandmarks) {
+    resetSymmetricMove();
+    return;
+  }
 
-//boolean ds that tracks fingers 
-//and angke of thumb is correct - distance between fingertips 
-//taylor what happens depending on experiment condition 
-//enum value to changr logic   of experiment 
-//recogniseer class
-//survey for angency for sominant/non hand (nasa-tlx, liker scale), 2-3 custom question (fatigue)
-//task time, accuracy 
-//lit review START (creative writing what each work tells us)
+  // 1. Symmetric Select: Both hands show Open Palm
+  if (symmetricSelectMove(leftLandmarks, rightLandmarks)) {
+    return;
+  }
+
+  if (!isObjectSelected) {
+    resetSymmetricMove();
+    return;
+  }
+
+  if (symmetricMove(leftLandmarks, rightLandmarks)) {
+    return;
+  }
+
+  if (symmetricResize(leftLandmarks, rightLandmarks)) {
+    return;
+  }
+
+  // 2. Symmetric Move: Both hands have Pointer & Thumb extended (only if selected)
+}
 
 /* FUNCTIONS FOR ASSYMETRIC INPUT */
